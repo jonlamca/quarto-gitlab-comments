@@ -52,7 +52,7 @@ The site is a few static files: `index.html`, `adr.js` and the deploy-time setti
    | `project` | The ADR project's full path. Required. |
    | `clientId` | The application ID from step 2. Required. |
    | `branch` | The main branch: it holds the accepted decisions and the member list, and meetings are merge requests into it. Merge requests into other branches are ignored. Default: the project's default branch. |
-   | `folder` | The folder on the main branch that holds accepted ADRs and `members.json`, subfolders included, for example `adr` or `tiger`. |
+   | `folder` | The folder on the main branch that holds accepted ADRs and `members.json`, subfolders included, for example `adr` or `tiger`. Committees can share a project, each with its own folder: a meeting shows for the committee whose folder it changes, and only its files in that folder are proposals. Default: `adr`. |
    | `titlePattern` | A regular expression for meeting merge request titles. The example matches `2026-11-20 - Meeting`; in JSON each backslash is doubled. Empty: every open merge request is a meeting. |
    | `fileComments` | `false` removes the box for commenting on a proposal as a whole, leaving margin comments and meeting discussion. File comments made in GitLab, and margin comments whose line has changed, still show. Default: `true`. |
    | `marginComments` | `false` removes the margins beside paragraphs and their **Comment** buttons. Margin comments that already exist (for example, made in GitLab) show under "Comments on this file" with their line number. Default: `true`. With both set to `false`, members comment only in the meeting discussion. |

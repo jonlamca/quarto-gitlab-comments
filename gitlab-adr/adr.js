@@ -418,13 +418,16 @@ async function load() {
   rootRef = c.branch || project.repository.rootRef;
   people = pm.filter((m) => m.level >= 20).map(({ username, name, via }) => ({ username, name, via }));
   maintainers = new Set(pm.filter((m) => m.level >= 40).map((m) => m.username));
-  const rfc = (mr) => mr.targetBranch === rootRef && pattern.test(mr.title); // meetings merge into the record branch
+  // Meetings merge into the record branch. Several committees can share a project, each in its own folder: a meeting
+  // belongs to the committee whose folder it changes (an empty one shows for all), and only those files are proposals.
+  const ours = (path) => path.startsWith(`${folder}/`);
+  const rfc = (mr) => mr.targetBranch === rootRef && pattern.test(mr.title) && (!mr.diffStats?.length || mr.diffStats.some((d) => ours(d.path)));
   meetings = project.open.nodes.filter(rfc);
   byKey = {};
   const entry = (path) => (byKey[keyOf(path)] ||= { key: keyOf(path), main: {}, prop: {}, text: {}, fm: {} });
   for (const { path } of project.repository.tree?.blobs.nodes || []) if (isMd(path)) entry(path).main[langOf(path)] = path;
   for (const mr of meetings) for (const { path } of mr.diffStats || []) {
-    if (isMd(path) && (entry(path).mr ||= mr) === mr) byKey[keyOf(path)].prop[langOf(path)] = path; // Limit: two meetings on one file, first wins
+    if (isMd(path) && ours(path) && (entry(path).mr ||= mr) === mr) byKey[keyOf(path)].prop[langOf(path)] = path; // Limit: two meetings on one file, first wins
   }
   for (const mr of project.merged.nodes.filter(rfc)) for (const { path } of mr.diffStats || []) {
     if (byKey[keyOf(path)]) byKey[keyOf(path)].merged ||= mr;
