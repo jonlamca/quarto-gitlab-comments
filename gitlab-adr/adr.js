@@ -29,6 +29,7 @@ const ballotBody = (v) => `${BALLOT}\n\nCommittee members: react 👍 For or �
 const REPLACED = '**Replaced / Remplacé** — The proposal changed; vote on the new ballot. / La proposition a changé; votez sur le nouveau scrutin.';
 const redirectUri = location.origin + location.pathname; // register this exact URL on the GitLab application
 const s = sessionStorage;
+const keep = localStorage; // the token: one sign-in for every page and tab of the site, until GitLab expires it (2 hours)
 
 // Interface text. French follows Canadian typography: no space before ? ; ! and a non-breaking space before :.
 const LABELS = {
@@ -171,13 +172,13 @@ const COMMIT = `mutation($p: ID!, $b: String!, $m: String!, $a: [CommitAction!]!
   commitCreate(input: { projectPath: $p, branch: $b, message: $m, actions: $a }) { commit { sha } errors } }`;
 
 async function gql(query, variables) {
-  const token = s.getItem('adr:token');
+  const token = keep.getItem('adr:token');
   const r = await fetch(`${gitlab}/api/graphql`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify({ query, variables }),
   });
-  if (r.status === 401 && token) { s.removeItem('adr:token'); return gql(query, variables); } // expired: carry on signed out
+  if (r.status === 401 && token) { keep.removeItem('adr:token'); return gql(query, variables); } // expired: carry on signed out
   const { data, errors } = await r.json();
   const err = errors?.[0]?.message || Object.values(data || {}).find((m) => m?.errors?.length)?.errors[0];
   if (err) throw new Error(err);
@@ -213,7 +214,7 @@ const headOf = async (iid) => (await gql(HEAD, { p: c.project, iid })).project.m
 async function api(method, path, body) {
   const r = await fetch(`${gitlab}/api/v4${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.getItem('adr:token')}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${keep.getItem('adr:token')}` },
     body: body && JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({}));
@@ -259,7 +260,7 @@ async function loadImages(html, ref) {
     if (!src.startsWith(IMG)) return;
     const path = decodeURIComponent(src.slice(IMG.length));
     images[`${ref}:${path}`] ??= fetch(`${gitlab}/api/v4/projects/${encodeURIComponent(c.project)}/repository/files/${encodeURIComponent(path)}/raw?ref=${encodeURIComponent(ref)}`,
-      { headers: { Authorization: `Bearer ${s.getItem('adr:token')}` } })
+      { headers: { Authorization: `Bearer ${keep.getItem('adr:token')}` } })
       .then((r) => (r.ok ? r.blob() : null))
       .then((b) => b && URL.createObjectURL(new Blob([b], { type: TYPES[path.split('.').pop().toLowerCase()] || b.type })))
       .catch(() => null);
@@ -344,7 +345,7 @@ async function callback() {
   const r = await fetch(`${gitlab}/oauth/token`, { method: 'POST', body: new URLSearchParams({
     client_id: c.clientId, code: q.get('code'), grant_type: 'authorization_code',
     redirect_uri: redirectUri, code_verifier: s.getItem('adr:verifier') }) });
-  if (r.ok) s.setItem('adr:token', (await r.json()).access_token);
+  if (r.ok) keep.setItem('adr:token', (await r.json()).access_token);
   else console.error('gitlab-adr: token exchange failed', await r.text());
   history.replaceState(null, '', location.pathname + (s.getItem('adr:return') || '')); // drop ?code, back to the route
 }
@@ -410,7 +411,7 @@ const mine = (x, n) => reactors(x, n).some((u) => u.username === me.username);
 async function load() {
   doc = null;
   me = null;
-  if (!s.getItem('adr:token')) return;
+  if (!keep.getItem('adr:token')) return;
   const [d, pm] = await Promise.all([gql(LIST, { p: c.project, f: folder, r: c.branch || null }), projectMembers()]);
   me = d.currentUser;
   project = d.project;

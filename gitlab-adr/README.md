@@ -153,7 +153,7 @@ Votes are GitLab reactions on a **ballot comment** that the site adds to each pr
 
 ## Limits
 
-- **Sign-in:** the site asks for sign-in before showing anything, because gitlab.com only renders Markdown for signed-in users. The token uses the broad `api` scope, GitLab's only scope that allows writing. It's kept in `sessionStorage` for that browser tab and expires after 2 hours.
+- **Sign-in:** the site asks for sign-in before showing anything, because gitlab.com only renders Markdown for signed-in users. The token uses the broad `api` scope, GitLab's only scope that allows writing. It's kept in `localStorage`, so one sign-in covers every page and tab of the site (and other apps on the same site that use the `adr:token` key), until it expires after 2 hours.
 - **Sizes:** the site reads the first 100 open and 100 merged merge requests, ADR files, file changes in a merge request, threads and votes, and the first 1,000 people with access to the project.
 - **Competing proposals:** if two open meetings change the same file, the site shows the first one.
 - **Ballots:** if two people cast the very first vote on a proposal at the same moment, GitLab can end up with two ballot comments; the site counts the first one. Decisions count only from people with Maintainer access.
