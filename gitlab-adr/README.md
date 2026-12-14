@@ -7,7 +7,7 @@ A small website where a committee proposes, discusses, votes on and records Arch
 - The **chair** accepts or rejects each proposal, then **closes the meeting**: proposals that weren't accepted are taken out of the merge request, and the rest is merged.
 - The **main branch**, named in `config.json`, holds the **accepted** decisions and the committee's member list. Who's on the committee is a list the chair keeps on the site, separate from who can open the repository.
 
-The site is a few static files: `index.html`, `adr.js` and the deploy-time settings in `config.json`. They read GitLab in the browser, so there's no backend or build step, and new proposals show up without redeploying. It uses [GC Design System](https://design-system.alpha.canada.ca/) components and is fully bilingual on one page: the header's English/Français link switches every label and the ADR text in place.
+The site is a few static files: `index.html`, `adr.js`, its styles in `adr.css`, and the deploy-time settings in `config.json`. They read GitLab in the browser, so there's no backend or build step, and new proposals show up without redeploying. It uses [GC Design System](https://design-system.alpha.canada.ca/) 1.0 components and is fully bilingual on one page: the header's English/Français link switches every label and the ADR text in place.
 
 ## Set up
 
@@ -62,7 +62,7 @@ The site is a few static files: `index.html`, `adr.js` and the deploy-time setti
 
    **Signature files:** this repository doesn't include Statistics Canada's signature. Get the official Federal Identity Program signature files (English and French, SVG) from your communications team, and put them next to `index.html` with the names in `config.json`.
 
-4. **Deploy** `index.html`, `adr.js`, `config.json` and the signature files to any static host over HTTPS, such as GitLab Pages or object storage.
+4. **Deploy** `index.html`, `adr.js`, `adr.css`, `config.json` and the signature files to any static host over HTTPS, such as GitLab Pages or object storage.
 
 ## Writing an ADR
 
@@ -114,7 +114,9 @@ Ce que nous ferons.
 Ce qui devient plus facile ou plus difficile.
 ```
 
-To put proposals on a meeting's agenda, add their files to that meeting's branch. Someone opens one merge request per meeting into the main branch, named to match `titlePattern`, for example `2026-11-20 - Meeting`; GitLab's Web IDE can create the branch, files and merge request. Each ADR in it is a separate proposal with its own vote, comments and decision. Other files in the merge request, such as images, aren't listed on the site and are merged with the meeting. To change an accepted decision, add an edit of its files to a meeting. Markdown files without a language suffix are shown as they are, in both languages.
+To put a proposal on a meeting's agenda, select **New proposal** on the home page. It takes the title and text in either language or both, gives the proposal the next number, and adds its files to an open meeting's branch, or starts a new meeting on the date you choose. People who can push see the button.
+
+You can also add the files to the meeting's branch in GitLab. Each meeting is one merge request into the main branch, named to match `titlePattern`, for example `2026-11-20 - Meeting`; GitLab's Web IDE can create the branch, files and merge request. Each ADR in it is a separate proposal with its own vote, comments and decision. Other files in the merge request, such as images, aren't listed on the site and are merged with the meeting. To change an accepted decision, add an edit of its files to a meeting. Markdown files without a language suffix are shown as they are, in both languages.
 
 ## Committee members
 
@@ -143,6 +145,7 @@ The committee's terms of reference are ADR 0000, `0000-terms-of-reference-en.md`
   - **Meeting discussion:** the merge request's general discussion.
   - **Present as slides:** opens the file full screen as slides: a cover slide with the title, status and front matter, then a slide for each `#` or `##` heading, with `###` and below staying on their slide. Use the buttons or ← → (also Page Up/Down, Space, Home, End); Esc leaves. Margin comments aren't shown on slides. `slides` in `config.json` turns this off.
   - For an accepted decision: the votes and comments from the meeting that accepted it, read-only.
+- **New proposal (`#/new`):** the form described in [Writing an ADR](#writing-an-adr). What you type is kept in the browser tab until the proposal is created. Starting a new meeting needs a `titlePattern` that matches `2026-11-20 - Meeting`. To change a proposal afterwards, or add its other language, select **Edit in GitLab** on its page.
 - **Members (`#/members`):** the committee as a table. **Edit member list** opens the edit screen (`#/members/edit`) described in [Committee members](#committee-members); **Save** and **Cancel** both return to the list.
 - **Chair view (`#/chair`):** for each open meeting, every proposal with For and Against (names and groups), which voting members haven't voted on the current version yet (and who voted on an earlier one), missing translations and the decision so far, plus GitLab's merge status. People with Maintainer access get:
   - **Accept** and **Reject** on each proposal. Each posts the tally as a reply on the proposal's ballot comment, so GitLab keeps the record; the latest decision counts, so a mistake can be corrected. Accept needs both language files.
@@ -151,11 +154,29 @@ The committee's terms of reference are ADR 0000, `0000-terms-of-reference-en.md`
 
 Votes are GitLab reactions on a **ballot comment** that the site adds to each proposal's file the first time someone votes on its current version. A new version gets a new ballot, and the old one gets a reply pointing to it. Members can also vote by reacting 👍 or 👎 to that comment in GitLab. Comments are GitLab comments: margin comments are line comments on the merge request's changes, and file comments are GitLab file comments. So everything also shows in GitLab, and none of it is anonymous.
 
+## Embed it in another page
+
+The app can also sit inside another site's page, for example a section of a documentation site, below that page's own title. Give the page an element with the settings, and load the app and its styles:
+
+```html
+<link rel="stylesheet" href="adr.css">
+<div id="adr" data-config='{"gitlab": "https://gitlab.com", "project": "your-group/adr", "clientId": "YOUR_APPLICATION_ID"}'></div>
+<script type="module" src="adr.js"></script>
+```
+
+`data-config` takes the same settings as `config.json`, except `title`, `subtitle` and `signature`, which the page provides. The page also loads the GC Design System 1.0 styles and the components the app uses (button, date input, heading, link, notice, text, input, select and textarea), for example from the CDN as `index.html` does. When it's embedded:
+
+- The page provides the header, footer and browser title. The app adds none, and the home view has no title of its own.
+- The app's headings start at h2, below the page's h1.
+- The page's `lang` sets the language, and there's no language switch in the app. A link to the other language's file opens this language's file, so the page's language link can go to the same page in the other language.
+- Register each page's exact URL, in each language, as a redirect URI. Sign-in is shared by every page on the same site in that browser tab.
+
 ## Limits
 
 - **Sign-in:** the site asks for sign-in before showing anything, because gitlab.com only renders Markdown for signed-in users. The token uses the broad `api` scope, GitLab's only scope that allows writing. It's kept in `localStorage`, so one sign-in covers every page and tab of the site (and other apps on the same site that use the `adr:token` key), until it expires after 2 hours.
 - **Sizes:** the site reads the first 100 open and 100 merged merge requests, ADR files, file changes in a merge request, threads and votes, and the first 1,000 people with access to the project.
 - **Competing proposals:** if two open meetings change the same file, the site shows the first one.
+- **Numbers:** if two people create proposals at the same moment, both can get the same number; rename one's files in GitLab.
 - **Ballots:** if two people cast the very first vote on a proposal at the same moment, GitLab can end up with two ballot comments; the site counts the first one. Decisions count only from people with Maintainer access.
 - **Closing a meeting:** files that aren't Markdown, such as images, are merged with the meeting, whichever proposal they belong to. Closing waits up to 20 seconds for GitLab to process the commit that takes proposals out; if GitLab is slower, the merge fails and the chair clicks **Close meeting** again. Meetings from forks aren't supported, since the site commits to the meeting's branch.
 - **Comments belong to one file:** comments on the English version of a decision don't show on the French page, and the other way round. Meeting discussion shows on every page.

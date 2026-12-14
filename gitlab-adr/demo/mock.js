@@ -2,7 +2,7 @@
 // GitLab project. Data lives in memory and resets on every reload. Writes are recorded in window.__calls for inspection.
 // Never deploy this file: the site you deploy (index.html, adr.js, config.json) doesn't load it.
 (() => {
-  sessionStorage.setItem('adr:token', 'mock-token'); // signed in as Alex Tremblay (chair), no GitLab needed
+  localStorage.setItem('adr:token', 'mock-token'); // signed in as Alex Tremblay (chair), no GitLab needed
   const real = window.fetch;
   window.__calls = [];
   const u = (username, name) => ({ username, name });
@@ -161,10 +161,18 @@
       for (const x of v.a) {
         if (x.action === 'DELETE') delete files[`${v.b}:${x.filePath}`]; else files[`${v.b}:${x.filePath}`] = x.content;
         if (mr && (x.action === 'DELETE' || files[`main:${x.filePath}`] === x.content)) mr.diffStats = mr.diffStats.filter((d) => d.path !== x.filePath);
+        else if (mr && !mr.diffStats.some((d) => d.path === x.filePath)) mr.diffStats.push({ path: x.filePath });
       }
       const sha = `sha${nextNote++}`;
       if (mr) setTimeout(() => { mr.diffHeadSha = sha; mr.diffRefs.headSha = sha; }, 1500);
       return json({ data: { commitCreate: { commit: { sha }, errors: [] } } });
+    }
+    if (mutation && query.includes('mergeRequestCreate')) { // a new meeting, with whatever was committed to its branch
+      const iid = String(Math.max(...Object.keys(mrs)) + 1), sha = `sha${nextNote - 1}`;
+      mrs[iid] = { id: `gid://gitlab/MergeRequest/${iid}`, iid, title: v.t, webUrl: `https://gitlab.example.com/demo/adr/-/merge_requests/${iid}`, state: 'opened', targetBranch: v.to,
+        sourceBranch: v.b, diffHeadSha: sha, detailedMergeStatus: 'MERGEABLE', mergedAt: null, author: alex, userPermissions: perms, diffRefs: { baseSha: 'base', headSha: sha, startSha: 'base' },
+        diffStats: Object.keys(files).filter((k) => k.startsWith(`${v.b}:`)).map((k) => ({ path: k.slice(v.b.length + 1) })), discussions: { nodes: [] } };
+      return json({ data: { mergeRequestCreate: { mergeRequest: { iid }, errors: [] } } });
     }
     if (mutation && query.includes('mergeRequestAccept')) {
       if (mrs[v.iid].diffHeadSha !== v.sha) return json({ data: { mergeRequestAccept: { errors: ['SHA does not match HEAD of source branch'] } } });

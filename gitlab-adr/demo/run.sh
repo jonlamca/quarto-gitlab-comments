@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT INT TERM
-cp adr.js "$out/"
+cp adr.js adr.css "$out/"
 cp -R template "$out/"
 cp demo/mock.js demo/config.json "$out/"
 # The same page as index.html, with the fake GitLab loaded before the app.

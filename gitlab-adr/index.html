@@ -4,100 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Architecture decisions</title>
-  <!-- GC Design System, pinned as GCDS recommends. -->
-  <link rel="stylesheet" href="https://cdn.design-system.alpha.canada.ca/@cdssnc/gcds-components@0.47.0/dist/gcds/gcds.css">
-  <script type="module" src="https://cdn.design-system.alpha.canada.ca/@cdssnc/gcds-components@0.47.0/dist/gcds/gcds.esm.js"></script>
+  <!-- GC Design System, pinned as GCDS recommends. Its stylesheet loads the Lato and Noto Sans fonts. -->
+  <link rel="stylesheet" href="https://cdn.design-system.alpha.canada.ca/@gcds-core/components@1.0.0/dist/gcds/gcds.css">
+  <script type="module" src="https://cdn.design-system.alpha.canada.ca/@gcds-core/components@1.0.0/dist/gcds/gcds.esm.js"></script>
+  <link rel="stylesheet" href="adr.css">
   <style>
-    /* GCDS fonts. The gcds-fonts stylesheets on the CDN still have placeholder paths, so the faces are declared here. */
-    @font-face { font-family: "Lato"; font-weight: 700; font-display: swap;
-      src: url("https://cdn.design-system.alpha.canada.ca/@cdssnc/gcds-fonts@0.2.2/lato/gcds-lato.woff2") format("woff2"); }
-    @font-face { font-family: "Noto Sans"; font-weight: 400; font-display: swap;
-      src: url("https://cdn.design-system.alpha.canada.ca/@cdssnc/gcds-fonts@0.2.2/noto-sans/gcds-noto-sans-regular.woff2") format("woff2"); }
-    @font-face { font-family: "Noto Sans"; font-weight: 700; font-display: swap;
-      src: url("https://cdn.design-system.alpha.canada.ca/@cdssnc/gcds-fonts@0.2.2/noto-sans/gcds-noto-sans-bold.woff2") format("woff2"); }
-
-    /* Plain HTML (rendered ADRs, lists, the chair table) styled with GCDS tokens. Components style themselves. */
+    /* The page around the app. The app's own styles are in adr.css, which a site embedding the app loads too. */
     body { margin: 0; font: var(--gcds-font-text); color: var(--gcds-text-primary); background: var(--gcds-bg-white); }
-    .adr-md { max-width: var(--gcds-text-character-limit); overflow-wrap: anywhere; }
-    .adr-md :is(h2, h3, h4) { font: var(--gcds-font-h3); margin: var(--gcds-spacing-500) 0 var(--gcds-spacing-200); }
-    .adr-md :is(p, ul, ol, table, pre, blockquote) { margin: 0 0 var(--gcds-spacing-300); }
-    .adr-md a, .adr-table a { color: var(--gcds-link-default); }
-    .adr-md :is(code, pre) { font-family: var(--gcds-font-families-monospace); font-size: 0.9em; background: var(--gcds-bg-light); }
-    .adr-md pre { padding: var(--gcds-spacing-200); overflow-x: auto; }
-    .adr-md blockquote { margin-left: 0; padding-left: var(--gcds-spacing-300); border-left: var(--gcds-border-width-lg) solid var(--gcds-border-default); }
-    .adr-md img { max-width: 100%; }
-    .adr-note { font: var(--gcds-font-text-small); }
-    .adr-note > :last-child { margin-bottom: var(--gcds-spacing-100); }
-    :is(.adr-md, .adr-table) :is(th, td) { border: var(--gcds-border-width-sm) solid var(--gcds-border-default);
-      padding: var(--gcds-spacing-100) var(--gcds-spacing-150); text-align: left; vertical-align: top; }
-    .adr-md table, .adr-table { border-collapse: collapse; }
-    .adr-table { font: var(--gcds-font-text-small); width: 100%; }
-    .adr-scroll { overflow-x: auto; margin-bottom: var(--gcds-spacing-400); }
-    .adr-list { list-style: none; padding: 0; margin: 0 0 var(--gcds-spacing-500); }
-    .adr-list > li, .adr-thread { border-top: var(--gcds-border-width-sm) solid var(--gcds-color-grayscale-100); padding: var(--gcds-spacing-200) 0; }
-    .adr-votes { display: flex; flex-wrap: wrap; gap: var(--gcds-spacing-100); margin-bottom: var(--gcds-spacing-400); }
-    .adr-form { margin-top: var(--gcds-spacing-300); }
-    .adr-files { font: var(--gcds-font-text-small); margin: 0 0 var(--gcds-spacing-300); padding-left: var(--gcds-spacing-400); }
-    .adr-people { list-style: none; padding: 0; margin: var(--gcds-spacing-200) 0 var(--gcds-spacing-400); }
-    .adr-people li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gcds-spacing-100);
-      padding: var(--gcds-spacing-100) 0; border-top: var(--gcds-border-width-sm) solid var(--gcds-color-grayscale-100); }
-    .adr-fields { display: flex; flex-wrap: wrap; gap: var(--gcds-spacing-100); }
-    .adr-fields :is(select, input) { font: var(--gcds-font-text-small); color: var(--gcds-text-primary); background: var(--gcds-bg-white);
-      padding: var(--gcds-spacing-50) var(--gcds-spacing-100); border: var(--gcds-border-width-sm) solid var(--gcds-border-default); border-radius: var(--gcds-spacing-50); }
-    .adr-fields input { width: 14rem; max-width: 100%; }
-    .adr-people input[type="checkbox"] { width: 1.25em; height: 1.25em; margin-right: var(--gcds-spacing-150); vertical-align: middle; accent-color: var(--gcds-link-default); }
-    .adr-actions { display: flex; flex-wrap: wrap; gap: var(--gcds-spacing-200); }
-    .adr-handle { color: var(--gcds-text-secondary); font: var(--gcds-font-text-small); }
-    /* Margin comments, like a word processor's: on wide screens each paragraph has a margin column beside it holding its
-       threads as cards and a Comment button (shown on hover or keyboard focus with a mouse). Commented paragraphs are
-       highlighted. On narrow screens the margin drops below the paragraph. */
-    .adr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .adr-has > :first-child { background: var(--gcds-bg-light); box-shadow: 0 0 0 var(--gcds-spacing-50) var(--gcds-bg-light); }
-    .adr-margin { font: var(--gcds-font-text-small); margin: 0 0 var(--gcds-spacing-300) var(--gcds-spacing-400); }
-    .adr-margin > .adr-thread { border: var(--gcds-border-width-sm) solid var(--gcds-border-default); border-radius: var(--gcds-spacing-100);
-      padding: var(--gcds-spacing-150); margin-bottom: var(--gcds-spacing-150); background: var(--gcds-bg-white); }
-    .adr-margin > :is(.adr-c, .adr-form) { display: block; }
-    .adr-reply { margin-left: var(--gcds-spacing-400); padding-left: var(--gcds-spacing-300); border-left: var(--gcds-border-width-lg) solid var(--gcds-color-grayscale-100); }
-    .adr-act { margin-left: var(--gcds-spacing-400); }
-    .adr-margin :is(.adr-reply, .adr-act) { margin-left: 0; }
-    .adr-margin .adr-reply { padding-left: var(--gcds-spacing-150); }
-    @media (min-width: 64em) {
-      .adr-md.adr-with-margin { max-width: none; }
-      .adr-with-margin > :not(.adr-block) { max-width: var(--gcds-text-character-limit); }
-      .adr-block { display: grid; grid-template-columns: minmax(0, var(--gcds-text-character-limit)) 18rem; column-gap: var(--gcds-spacing-500); align-items: start; }
-      .adr-margin { margin: 0; height: 0; } /* cards hang beside the paragraph; stack() in adr.js keeps them from overlapping */
-    }
-    @media (min-width: 64em) and (hover: hover) {
-      .adr-block:not(:hover, :focus-within) .adr-margin > .adr-c { opacity: 0; }
-    }
-    .adr-subtitle { font: var(--gcds-font-h3); color: var(--gcds-text-secondary); margin: 0 0 var(--gcds-spacing-300); }
     /* Department signature from config.json, in the header's signature slot; sized like the GC signature. */
     .adr-signature img { display: block; height: var(--gcds-signature-signature-height); width: auto; max-width: 100%; }
     /* Footer: the Canada wordmark only, as the Federal Identity Program requires, with no links or text. */
     .adr-footer { background: var(--gcds-footer-sub-background); margin-top: var(--gcds-spacing-800); padding: var(--gcds-spacing-400) 0; }
     .adr-footer gcds-signature { margin-left: auto; width: var(--gcds-footer-sub-signature-width); max-height: var(--gcds-footer-sub-signature-max-height); }
-    /* Front matter fields (status, date, decision-makers...) */
-    .adr-meta { display: grid; grid-template-columns: max-content 1fr; gap: var(--gcds-spacing-50) var(--gcds-spacing-300);
-      font: var(--gcds-font-text-small); margin: 0 0 var(--gcds-spacing-400); }
-    .adr-meta dt { font-weight: 700; }
-    .adr-meta dd { margin: 0; }
-    /* Slides: full window, text scaled to the screen, controls along the bottom. */
-    .adr-slides { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--gcds-bg-white); }
-    .adr-slide:focus { outline: none; } /* focused only so the keys and scrolling work; it isn't a control */
-    .adr-slide { flex: 1; overflow: auto; padding: clamp(var(--gcds-spacing-300), 5vw, var(--gcds-spacing-800)); font-size: clamp(1.125rem, 2.2vw, 2rem); }
-    /* ponytail: a slide too long for the screen scrolls rather than shrinking to fit. */
-    .adr-slide-in { max-width: 42em; margin: 0 auto; }
-    .adr-slide-in :is(h1, h2) { font: 700 clamp(1.75rem, 4.2vw, 3.5rem)/1.2 var(--gcds-font-families-heading, Lato, sans-serif); margin: 0 0 var(--gcds-spacing-400); }
-    .adr-slide-in h3 { font: 700 1.2em/1.25 var(--gcds-font-families-heading, Lato, sans-serif); margin: var(--gcds-spacing-300) 0 var(--gcds-spacing-200); }
-    .adr-slide-in .adr-meta { font-size: 0.8em; }
-    .adr-cover { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; }
-    .adr-cover-site { color: var(--gcds-text-secondary); font-size: 0.8em; }
-    .adr-slide-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--gcds-spacing-200);
-      padding: var(--gcds-spacing-200); border-top: var(--gcds-border-width-sm) solid var(--gcds-border-default); }
-    .adr-count { font: var(--gcds-font-text-small); min-width: 4em; text-align: center; }
     @media (max-width: 48em) {
       body { font: var(--gcds-font-text-mobile); }
-      .adr-md :is(h2, h3, h4), .adr-subtitle { font: var(--gcds-font-h3-mobile); }
       .adr-footer gcds-signature { width: var(--gcds-footer-sub-signature-sm-width); }
     }
   </style>
@@ -105,11 +25,11 @@
 </head>
 <body>
   <!-- adr.js adds the gcds-header here, with the signature from config.json. All settings live in config.json. -->
-  <gcds-container id="main-content" main-container size="xl" centered tag="main">
+  <gcds-container id="main-content" layout="page" tag="main">
     <div id="adr"></div>
   </gcds-container>
   <footer class="adr-footer">
-    <gcds-container size="xl" centered><gcds-signature type="wordmark"></gcds-signature></gcds-container>
+    <gcds-container layout="page"><gcds-signature type="wordmark"></gcds-signature></gcds-container>
   </footer>
 </body>
 </html>

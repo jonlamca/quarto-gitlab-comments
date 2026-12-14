@@ -6,10 +6,15 @@
 // (anyone GitLab lets merge) accepts or rejects each proposal, then closes the meeting: proposals not accepted are taken
 // out of the branch and the rest is merged, so the default branch holds only accepted decisions.
 // No backend: OAuth PKCE in the browser, then GitLab's CORS-enabled APIs. Settings: config.json, set at deploy time.
-// Routes: #/ (list), #/chair, #/members, and a file's path for one proposal, e.g. #/adr/0007-use-postgres-en.md.
+// Embedded in another site's page (<div id="adr" data-config='{...}'>): settings come from data-config, and the page provides
+// the header, footer, language and title, so the app's headings start at h2.
+// Routes: #/ (list), #/new, #/chair, #/members, and a file's path for one proposal, e.g. #/adr/0007-use-postgres-en.md.
 
 const el = document.getElementById('adr');
-const c = await fetch('config.json').then((r) => r.json()).catch(() => ({}));
+const embedded = 'config' in el.dataset;
+const c = embedded ? (() => { try { return JSON.parse(el.dataset.config); } catch { return {}; } })()
+  : await fetch('config.json').then((r) => r.json()).catch(() => ({}));
+const H = (n) => `h${n + (embedded ? 1 : 0)}`; // heading level: one lower when embedded below the page's h1
 const gitlab = (c.gitlab || 'https://gitlab.com').replace(/\/+$/, '');
 const folder = (c.folder || 'adr').replace(/^\/+|\/+$/g, '');
 const pattern = (() => { try { return new RegExp(c.titlePattern ?? '', 'i'); } catch { return null; } })(); // empty: every open MR
@@ -66,6 +71,11 @@ const LABELS = {
     editMembers: 'Edit member list', editTitle: 'Edit committee members', cancel: 'Cancel', colName: 'Name', colVoting: 'Voting',
     noAccessNote: 'no access', through: 'access through', save: 'Save member list', peopleHint: 'Tick the members, then set whether each one votes and the group they represent.',
     voting: 'Voting', nonVoting: 'Non-voting', votingOf: 'Voting status for', group: 'Group represented', groupOf: 'Group represented by',
+    newProposal: 'New proposal', newIntro: 'A proposal is a request for comments (RFC). Once it’s accepted, it becomes an architecture decision record (ADR).',
+    newLangs: 'A proposal needs both languages before it can be accepted. You can start with one and add the other later in GitLab.',
+    newMeeting: 'New meeting', meetingDate: 'Meeting date', titleOf: { en: 'Title (English)', fr: 'Title (French)' }, textOf: { en: 'Text (English)', fr: 'Text (French)' },
+    textHint: 'Markdown: start a section with ##, and leave a blank line between paragraphs.', create: 'Create proposal', edit: 'Edit in GitLab',
+    needTitle: 'Enter a title.', needDate: 'Enter the date of the meeting.', meetingGone: 'This meeting is closed. Choose another one.',
   },
   fr: {
     title: "Décisions d'architecture", terms: 'Cadre de référence', members: 'Membres', noConfig: 'Indiquez project et clientId dans config.json.',
@@ -102,10 +112,16 @@ const LABELS = {
     editMembers: 'Modifier la liste des membres', editTitle: 'Modifier les membres du comité', cancel: 'Annuler', colName: 'Nom', colVoting: 'Droit de vote',
     noAccessNote: 'sans accès', through: 'accès par', save: 'Enregistrer la liste des membres', peopleHint: 'Cochez les membres, puis indiquez pour chaque personne si elle vote et le groupe qu\'elle représente.',
     voting: 'Avec droit de vote', nonVoting: 'Sans droit de vote', votingOf: 'Droit de vote de', group: 'Groupe représenté', groupOf: 'Groupe représenté par',
+    newProposal: 'Nouvelle proposition', newIntro: "Une proposition est une demande de commentaires (RFC). Une fois acceptée, elle devient un dossier de décision d'architecture (ADR).",
+    newLangs: "Les deux langues sont requises pour qu'une proposition soit acceptée. Vous pouvez commencer par une langue et ajouter l'autre plus tard dans GitLab.",
+    newMeeting: 'Nouvelle réunion', meetingDate: 'Date de la réunion', titleOf: { en: 'Titre (anglais)', fr: 'Titre (français)' }, textOf: { en: 'Texte (anglais)', fr: 'Texte (français)' },
+    textHint: 'Markdown\u00a0: commencez une section par ## et laissez une ligne vide entre les paragraphes.', create: 'Créer la proposition', edit: 'Modifier dans GitLab',
+    needTitle: 'Entrez un titre.', needDate: 'Entrez la date de la réunion.', meetingGone: 'Cette réunion est clôturée. Choisissez-en une autre.',
   },
 };
 const stored = (() => { try { return localStorage.getItem('adr:lang'); } catch { return null; } })();
-let lang = LABELS[stored] ? stored : navigator.language?.startsWith('fr') ? 'fr' : 'en';
+let lang = embedded ? (document.documentElement.lang.startsWith('fr') ? 'fr' : 'en')
+  : LABELS[stored] ? stored : navigator.language?.startsWith('fr') ? 'fr' : 'en';
 let L = LABELS[lang];
 const other = () => (lang === 'en' ? 'fr' : 'en');
 
@@ -114,16 +130,19 @@ const site = () => tr(c.title) || L.title;
 
 // The header is built here so its signature slot exists before GCDS first renders it (GCDS only checks then).
 // With a "signature" in config.json it shows that department signature; without one, the Government of Canada's.
-const header = document.createElement('gcds-header');
-header.setAttribute('lang-href', '#'); // required by GCDS; the click is intercepted below to switch in place
-header.setAttribute('skip-to-href', '#main-content');
-if (c.signature) header.innerHTML = '<div slot="signature" class="adr-signature"></div>';
-document.body.prepend(header);
+const header = embedded ? null : document.createElement('gcds-header');
+if (header) {
+  header.setAttribute('lang-href', '#'); // required by GCDS; the click is intercepted below to switch in place
+  header.setAttribute('skip-to-href', '#main-content');
+  if (c.signature) header.innerHTML = '<div slot="signature" class="adr-signature"></div>';
+  document.body.prepend(header);
+}
 
 // Switch language in place: GCDS components watch their own lang attribute; the app re-renders from memory.
 function setLang(l) {
   lang = l;
   L = LABELS[l];
+  if (embedded) return; // the page's language
   document.documentElement.lang = l;
   document.querySelectorAll('gcds-header, .adr-footer gcds-signature').forEach((x) => x.setAttribute('lang', l));
   const sig = tr(c.signature);
@@ -136,8 +155,8 @@ const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replac
 const random = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
 const day = (d) => new Date(d).toLocaleDateString(`${lang}-CA`); // YYYY-MM-DD, the GC date format
 const muted = (t) => `<gcds-text text-role="secondary">${t}</gcds-text>`;
-const caption = (t) => `<gcds-text size="caption" text-role="secondary" margin-bottom="0">${t}</gcds-text>`;
-const notice = (title, text) => `<gcds-notice type="info" notice-title-tag="h2" notice-title="${h(title)}"
+const caption = (t) => `<gcds-text size="small" text-role="secondary" margin-bottom="0">${t}</gcds-text>`;
+const notice = (title, text) => `<gcds-notice notice-role="info" notice-title-tag="${H(2)}" notice-title="${h(title)}"
   style="display: block; margin-bottom: var(--gcds-spacing-300)"><gcds-text>${text}</gcds-text></gcds-notice>`;
 const list = (users) => users.map((u) => u.name).join(', ');
 const hover = (users) => { // like GitLab: first 10 names, then +N
@@ -168,8 +187,10 @@ const TOGGLE = `mutation($id: AwardableID!, $n: String!) { awardEmojiToggle(inpu
 const NOTE = `mutation($id: NoteableID!, $b: String!, $d: DiscussionID) { createNote(input: { noteableId: $id, body: $b, discussionId: $d }) { errors } }`;
 const ACCEPT = `mutation($p: ID!, $iid: String!, $sha: String!) { mergeRequestAccept(input: { projectPath: $p, iid: $iid, sha: $sha }) { errors } }`;
 const CLOSE = `mutation($p: ID!, $iid: String!) { mergeRequestUpdate(input: { projectPath: $p, iid: $iid, state: CLOSED }) { errors } }`;
-const COMMIT = `mutation($p: ID!, $b: String!, $m: String!, $a: [CommitAction!]!) {
-  commitCreate(input: { projectPath: $p, branch: $b, message: $m, actions: $a }) { commit { sha } errors } }`;
+const COMMIT = `mutation($p: ID!, $b: String!, $m: String!, $a: [CommitAction!]!, $s: String) {
+  commitCreate(input: { projectPath: $p, branch: $b, startBranch: $s, message: $m, actions: $a }) { commit { sha } errors } }`;
+const CREATE = `mutation($p: ID!, $b: String!, $to: String!, $t: String!) {
+  mergeRequestCreate(input: { projectPath: $p, sourceBranch: $b, targetBranch: $to, title: $t }) { mergeRequest { iid } errors } }`;
 
 async function gql(query, variables) {
   const token = keep.getItem('adr:token');
@@ -209,6 +230,9 @@ async function projectMembers() {
 }
 const detail = async (iid) => (await gql(DETAIL, { p: c.project, iid })).project.mergeRequest;
 const headOf = async (iid) => (await gql(HEAD, { p: c.project, iid })).project.mergeRequest.diffHeadSha;
+// GitLab updates a merge request a moment after a commit to its branch.
+// ponytail: waits up to 20 s; if GitLab is slower, what follows shows or merges the earlier state, and a reload or retry fixes it.
+const settled = async (iid, sha) => { for (let i = 0; i < 20 && await headOf(iid) !== sha; i++) await wait(1000); };
 
 // REST, for what GraphQL can't do: render Markdown, read diffs, start file and line threads.
 async function api(method, path, body) {
@@ -367,7 +391,7 @@ let failed = null;
 
 const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 const href = (p) => `#/${enc(p)}`;
-const route = () => { try { return decodeURIComponent(location.hash.slice(2)); } catch { return ''; } }; // '', chair, members or a path
+const route = () => { try { return decodeURIComponent(location.hash.slice(2)); } catch { return ''; } }; // '', new, chair, members or a path
 const isMd = (p) => p.endsWith('.md');
 const langOf = (p) => p.match(/-(en|fr)\.md$/)?.[1] ?? '';
 const keyOf = (p) => p.replace(/(-(en|fr))?\.md$/, '');
@@ -463,8 +487,8 @@ const title = (a) => fmOf(a)?.meta.title || fmOf(a)?.body.match(/^#\s+(.+)$/m)?.
 const num = (a) => base(a.key).match(/^\d+/)?.[0];
 const label = (a) => (num(a) ? `${num(a)} · ${title(a)}` : title(a));
 const docLink = (a) => (removed(a) ? `${h(label(a))} (${L.removed})` : `<gcds-link href="${h(href(pathFor(a)))}">${h(label(a))}</gcds-link>`);
-const intro = () => `<gcds-heading tag="h1" margin-bottom="200">${h(site())}</gcds-heading>
-  ${c.subtitle ? `<p class="adr-subtitle">${h(tr(c.subtitle))}</p>` : ''}<gcds-text>${L.intro}</gcds-text>`;
+const intro = () => (embedded ? '' : `<gcds-heading tag="h1" margin-bottom="200">${h(site())}</gcds-heading>
+  ${c.subtitle ? `<p class="adr-subtitle">${h(tr(c.subtitle))}</p>` : ''}<gcds-text>${L.intro}</gcds-text>`);
 const back = () => `<p><gcds-link href="#/">← ${L.all}</gcds-link></p>`;
 const metaList = (meta = {}) => {
   const keys = Object.keys(meta).filter((k) => k !== 'title' && [].concat(meta[k]).join('') !== '')
@@ -496,7 +520,7 @@ function listView() {
     const m = details[mr.iid];
     const props = proposalsOf(mr).map((a) => `<li>${docLink(a)}${caption(`👍 ${votes(m, a, 'thumbsup').length} · 👎 ${votes(m, a, 'thumbsdown').length}${yourVote(m, a)}${
       decision(m, a) ? ` · <strong>${decLabel(decision(m, a))}</strong>` : ''}`)}</li>`);
-    return `<gcds-heading tag="h3">${h(mr.title)}</gcds-heading>
+    return `<gcds-heading tag="${H(3)}">${h(mr.title)}</gcds-heading>
       ${props.length ? `<ul class="adr-list">${props.join('')}</ul>` : muted(L.none)}`;
   };
   // Accepted decisions: -en.md / -fr.md files on the default branch (not a README), newest number first.
@@ -507,9 +531,10 @@ function listView() {
   return `${intro()}
     <p>${terms ? `<gcds-link href="${h(href(pathFor(terms)))}">${L.terms}</gcds-link> · ` : ''}<gcds-link href="#/members">${L.members}</gcds-link> ·
       <gcds-link href="#/chair">${L.chair}</gcds-link></p>
-    <gcds-heading tag="h2">${L.proposed}</gcds-heading>
+    ${canPropose() ? `<p><gcds-button type="link" href="#/new">${L.newProposal}</gcds-button></p>` : ''}
+    <gcds-heading tag="${H(2)}">${L.proposed}</gcds-heading>
     ${meetings.map(meeting).join('') || muted(L.none)}
-    <gcds-heading tag="h2">${L.accepted}</gcds-heading>
+    <gcds-heading tag="${H(2)}">${L.accepted}</gcds-heading>
     ${acc.length ? `<ul class="adr-list">${acc.join('')}</ul>` : muted(L.none)}`;
 }
 
@@ -611,25 +636,26 @@ function docView() {
   const old = prev && ['thumbsup', 'thumbsdown'].find((n) => mine(prev.notes.nodes[0], n));
   const redo = old && isVoter(me) && !['thumbsup', 'thumbsdown'].some((n) => mine(ballot(mr, a)?.notes.nodes[0], n));
   return `${back()}
-    <gcds-heading tag="h1">${h(label(a))}</gcds-heading>
+    <gcds-heading tag="${H(1)}">${h(label(a))}</gcds-heading>
     <gcds-text text-role="secondary">${statusLine(a, mr)}</gcds-text>
     ${slidesOn && html[shown] ? `<p><gcds-button button-role="secondary" size="small" data-action="slides">${L.present}</gcds-button></p>` : ''}
+    ${a.mr && project.userPermissions.pushCode ? `<p><gcds-link href="${h(`${gitlab}/-/ide/project/${c.project}/edit/${enc(a.mr.sourceBranch)}/-/${enc(path)}`)}" external>${L.edit}</gcds-link></p>` : ''}
     ${metaList(a.fm[shown]?.meta)}
     ${a.mr && proposalsOf(a.mr).length > 1 ? `${caption(L.others)}${files(a.mr, a)}` : ''}
-    ${shown === other() ? `<gcds-notice type="warning" notice-title-tag="h2" notice-title="${L.missingTitle}"
+    ${shown === other() ? `<gcds-notice notice-role="warning" notice-title-tag="${H(2)}" notice-title="${L.missingTitle}"
       style="display: block; margin-bottom: var(--gcds-spacing-300)"><gcds-text>${L.missing}</gcds-text></gcds-notice>` : ''}
     <div class="adr-md${body.includes('adr-margin') ? ' adr-with-margin' : ''}" lang="${shown || lang}">${body}</div>
-    ${mr ? `<gcds-heading tag="h2">${L.vote}</gcds-heading>
-      ${redo ? `<div id="adr-revote"><gcds-notice type="warning" notice-title-tag="h3" notice-title="${L.changedTitle}" style="display: block; margin-bottom: var(--gcds-spacing-300)">
+    ${mr ? `<gcds-heading tag="${H(2)}">${L.vote}</gcds-heading>
+      ${redo ? `<div id="adr-revote"><gcds-notice notice-role="warning" notice-title-tag="${H(3)}" notice-title="${L.changedTitle}" style="display: block; margin-bottom: var(--gcds-spacing-300)">
         <gcds-text>${L.changedYou(old)} <gcds-link href="${h(mr.webUrl)}/diffs" external>${L.seeChanges}</gcds-link></gcds-text>
         <gcds-button size="small" data-vote="${old}">${L.voteAgain(old)}</gcds-button></gcds-notice></div>`
         : prev && reactors(prev.notes.nodes[0], 'thumbsup').concat(reactors(prev.notes.nodes[0], 'thumbsdown')).length ? `<p>${caption(L.changedNote)}</p>` : ''}
       <div class="adr-votes" id="adr-votes">${voteBar(mr, a)}</div>
       ${off.length ? `<p>${caption(`${L.notCounted} ${h(list(off))}`)}</p>` : ''}
       ${open && !isVoter(me) && !dec ? `<p>${caption(L.onlyMembers)}</p>` : ''}
-      ${fileComments || unplaced.length ? `<gcds-heading tag="h2">${L.fileComments}</gcds-heading>${show(unplaced) || muted(L.noComments)}${
+      ${fileComments || unplaced.length ? `<gcds-heading tag="${H(2)}">${L.fileComments}</gcds-heading>${show(unplaced) || muted(L.noComments)}${
         canComment && fileComments ? form({ at: 'file' }) : ''}` : ''}
-      <gcds-heading tag="h2">${L.meetingDiscussion}</gcds-heading>${show(threads.filter((t) => !pos(t))) || muted(L.noComments)}${canAct ? form() : ''}` : ''}`;
+      <gcds-heading tag="${H(2)}">${L.meetingDiscussion}</gcds-heading>${show(threads.filter((t) => !pos(t))) || muted(L.noComments)}${canAct ? form() : ''}` : ''}`;
 }
 
 function chairView() {
@@ -653,7 +679,7 @@ function chairView() {
         <td>${mr.userPermissions.canMerge ? `${btn('Accepted', L.accept, 'primary')} ${btn('Rejected', L.reject, 'secondary')}` : '—'}</td></tr>`;
     });
     const ok = mr.detailedMergeStatus === 'MERGEABLE';
-    return `<gcds-heading tag="h2">${h(mr.title)}</gcds-heading>
+    return `<gcds-heading tag="${H(2)}">${h(mr.title)}</gcds-heading>
       <gcds-text><gcds-link href="${h(mr.webUrl)}">!${h(mr.iid)}</gcds-link> · ${L.mergeStatus} ${ok ? L.ready
         : `${L.blocked} ${h(mr.detailedMergeStatus.toLowerCase().replace(/_/g, ' '))}`}</gcds-text>
       ${rows.length ? `<div class="adr-scroll"><table class="adr-table"><thead><tr><th scope="col">${L.proposal}</th>
@@ -662,8 +688,58 @@ function chairView() {
         <tbody>${rows.join('')}</tbody></table></div>` : muted(L.none)}
       ${mr.userPermissions.canMerge ? `<p><gcds-button data-close="${h(mr.iid)}" ${ok ? '' : 'disabled'}>${L.closeMeeting}</gcds-button></p>${caption(L.closeHint)}` : ''}`;
   };
-  return `${back()}<gcds-heading tag="h1">${L.chair}</gcds-heading><gcds-text>${L.chairIntro}</gcds-text>
+  return `${back()}<gcds-heading tag="${H(1)}">${L.chair}</gcds-heading><gcds-text>${L.chairIntro}</gcds-text>
     ${hasList ? '' : notice(L.noListTitle, L.noList)}${meetings.map(meeting).join('') || muted(L.none)}`;
+}
+
+// New proposal, for people who can push: its files, with the next number, go on an open meeting's branch, or on a new one
+// with its merge request. What's typed is kept in this tab until then, so signing in again or leaving the page doesn't lose it.
+const OUTLINE = { en: '## Context\n\n\n\n## Decision\n\n\n\n## Consequences\n\n', fr: '## Contexte\n\n\n\n## Décision\n\n\n\n## Conséquences\n\n' };
+const DRAFT = `adr:draft:${c.project}/${folder}`;
+const draft = () => { try { return JSON.parse(s.getItem(DRAFT)) || {}; } catch { return {}; } };
+const meetingTitle = (date) => `${date} - Meeting`;
+const canStart = () => pattern.test(meetingTitle('2026-01-31')); // only if a new meeting would show up here
+const canPropose = () => project.userPermissions.pushCode && (meetings.length > 0 || canStart());
+const newField = (name) => el.querySelector(`.adr-new [name="${name}"]`);
+
+function newView() {
+  const d = draft();
+  const iid = [...meetings.map((mr) => mr.iid), 'new'].find((x) => x === d.meeting) ?? meetings[0]?.iid ?? 'new';
+  return `${back()}<gcds-heading tag="${H(1)}">${L.newProposal}</gcds-heading><gcds-text>${L.newIntro}</gcds-text><gcds-text>${L.newLangs}</gcds-text>
+    <div class="adr-new">
+      <gcds-select select-id="adr-meeting" name="meeting" label="${L.meeting}" value="${h(iid)}">
+        ${meetings.map((mr) => `<option value="${h(mr.iid)}">${h(mr.title)}</option>`).join('')}${canStart() ? `<option value="new">${L.newMeeting}</option>` : ''}</gcds-select>
+      <div id="adr-date" ${iid === 'new' ? '' : 'hidden'}><gcds-date-input name="date" legend="${L.meetingDate}" format="full" value="${h(d.date)}"></gcds-date-input></div>
+      ${[lang, other()].map((l) => `<gcds-input input-id="adr-title-${l}" name="title-${l}" label="${L.titleOf[l]}" value="${h(d[`title-${l}`])}"></gcds-input>
+      <gcds-textarea textarea-id="adr-body-${l}" name="text-${l}" label="${L.textOf[l]}" hint="${L.textHint}" rows="14" value="${h(d[`text-${l}`] ?? OUTLINE[l])}"></gcds-textarea>`).join('')}
+      <gcds-button data-action="propose">${L.create}</gcds-button></div>`;
+}
+const typed = () => Object.fromEntries([...el.querySelectorAll('.adr-new [name]')].map((x) => [x.getAttribute('name'), x.value ?? '']));
+
+async function propose() {
+  const v = typed();
+  const bad = (name, text) => { newField(name).errorMessage = text; newField(name).focus(); };
+  el.querySelectorAll('.adr-new [name]').forEach((x) => { x.errorMessage = ''; });
+  if (v.meeting === 'new' && !v.date) return bad('date', L.needDate);
+  const langs = ['en', 'fr'].filter((l) => v[`title-${l}`].trim() || v[`text-${l}`].trim() !== OUTLINE[l].trim());
+  const untitled = (langs.length ? langs : [lang]).find((l) => !v[`title-${l}`].trim());
+  if (untitled) return bad(`title-${untitled}`, L.needTitle);
+  await load(); // the numbers and meetings as they are now
+  const name = meetingTitle(v.date);
+  const mr = meetings.find((m) => (v.meeting === 'new' ? m.title === name : m.iid === v.meeting));
+  if (!mr && v.meeting !== 'new') return bad('meeting', L.meetingGone);
+  // ponytail: two people proposing in the same moment can get the same number; renumber one in GitLab if it happens.
+  const number = Math.max(0, ...Object.values(byKey).map((a) => +num(a) || 0)) + 1;
+  const slug = v[`title-${langs[0]}`].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
+  const key = `${folder}/${String(number).padStart(4, '0')}-${slug || 'proposal'}`;
+  const branch = mr?.sourceBranch ?? `meeting-${v.date}-${Date.now().toString(36)}`; // unique: an earlier meeting's branch can still be there
+  const { sha } = (await gql(COMMIT, { p: c.project, b: branch, s: mr ? null : rootRef, m: `Propose ${base(key)}`, a: langs.map((l) => ({ action: 'CREATE',
+    filePath: `${key}-${l}.md`, content: `# ${v[`title-${l}`].trim()}\n\n${v[`text-${l}`].trim()}\n` })) })).commitCreate.commit;
+  const iid = mr?.iid ?? (await gql(CREATE, { p: c.project, b: branch, to: rootRef, t: name })).mergeRequestCreate.mergeRequest.iid;
+  s.removeItem(DRAFT);
+  el.innerHTML = muted(L.loading);
+  await settled(iid, sha);
+  location.hash = href(`${key}-${langs.includes(lang) ? lang : langs[0]}.md`);
 }
 
 // The member list is picked from the project's people, so nobody types usernames. Each member is voting or non-voting and
@@ -672,7 +748,7 @@ function chairView() {
 function membersView() {
   const rows = [...members].sort((x, y) => x.name.localeCompare(y.name)).map((u) => `<tr><th scope="row">${h(u.name)}
     <span class="adr-handle">@${h(u.username)}</span></th><td>${u.voting ? L.voting : L.nonVoting}</td><td>${h(u.group) || '—'}</td></tr>`);
-  return `${back()}<gcds-heading tag="h1">${L.membersTitle}</gcds-heading><gcds-text>${L.membersIntro}</gcds-text>
+  return `${back()}<gcds-heading tag="${H(1)}">${L.membersTitle}</gcds-heading><gcds-text>${L.membersIntro}</gcds-text>
     ${hasList ? '' : notice(L.noListTitle, L.noList)}
     ${project.userPermissions.pushCode ? `<p><gcds-button button-role="secondary" type="link" href="#/members/edit">${L.editMembers}</gcds-button></p>` : ''}
     ${rows.length ? `<div class="adr-scroll"><table class="adr-table"><thead><tr><th scope="col">${L.colName}</th><th scope="col">${L.colVoting}</th>
@@ -691,7 +767,7 @@ function membersEdit() {
     .sort((x, y) => x.name.localeCompare(y.name));
   const noAccess = (u) => !people.some((p) => p.username === u.username);
   const access = (u) => (noAccess(u) ? ` · ${L.noAccessNote}` : people.find((p) => p.username === u.username).via ? ` · ${L.through} ${h(people.find((p) => p.username === u.username).via)}` : '');
-  return `<p><gcds-link href="#/members">← ${L.membersTitle}</gcds-link></p><gcds-heading tag="h1">${L.editTitle}</gcds-heading>
+  return `<p><gcds-link href="#/members">← ${L.membersTitle}</gcds-link></p><gcds-heading tag="${H(1)}">${L.editTitle}</gcds-heading>
     <gcds-input input-id="adr-filter" name="filter" type="search" label="${L.filter}" hint="${L.candidates}"></gcds-input>
     <p>${caption(L.peopleHint)}</p><datalist id="adr-groups">${groups.map((g) => `<option value="${h(g)}">`).join('')}</datalist>
     <ul class="adr-people">${candidates.map((u) => `<li data-q="${h(`${u.name} ${u.username} ${memberOf(u)?.group || ''}`.toLowerCase())}"><label>
@@ -703,13 +779,13 @@ function membersEdit() {
 
 function render() {
   const path = route();
-  document.title = doc ? `${label(doc.a)} – ${site()}` : site();
+  if (!embedded) document.title = doc ? `${label(doc.a)} – ${site()}` : site();
   el.innerHTML = !c.project || !c.clientId ? muted(L.noConfig)
     : !pattern ? muted(L.badPattern)
     : failed ? muted(`${L.error} ${h(failed)}`)
     : !me ? `${intro()}<gcds-button data-action="signin">${L.signIn}</gcds-button>`
     : !project ? muted(`${L.noAccess} ${h(c.project)}.`)
-    : path === 'chair' ? chairView() : path === 'members' ? membersView()
+    : path === 'new' && canPropose() ? newView() : path === 'chair' ? chairView() : path === 'members' ? membersView()
     : path === 'members/edit' ? (project.userPermissions.pushCode ? membersEdit() : membersView()) : path ? docView() : listView();
   resized.disconnect();
   el.querySelectorAll('.adr-with-margin, .adr-margin > *').forEach((x) => resized.observe(x));
@@ -717,13 +793,15 @@ function render() {
 
 async function go() {
   const l = langOf(route());
-  if (l && l !== lang) setLang(l); // a link to a -fr.md file opens in French
+  if (l && l !== lang && !embedded) setLang(l); // a link to a -fr.md file opens in French
+  else if (l && l !== lang) history.replaceState(null, '', href(route().replace(/-(en|fr)\.md$/, `-${lang}.md`))); // embedded: the page's language
   if (!c.project || !c.clientId || !pattern) return render();
   el.innerHTML = muted(L.loading);
   failed = null;
   try { await load(); } catch (e) { failed = e.message; }
   render();
-  scrollTo(0, 0);
+  if (!embedded) scrollTo(0, 0);
+  else if (location.hash) el.scrollIntoView(); // the app sits below the page's own content
 }
 
 // The tally goes into GitLab with the decision, in both languages, so the record doesn't depend on this site. The same
@@ -817,8 +895,7 @@ async function closeMeeting(iid) {
       ? { action: onBranch(p) ? 'UPDATE' : 'CREATE', filePath: p, content: main[p] }
       : { action: 'DELETE', filePath: p }));
     sha = (await gql(COMMIT, { p: c.project, b: mr.sourceBranch, m: 'Take out proposals not accepted at this meeting', a: actions })).commitCreate.commit.sha;
-    // ponytail: polls up to 20 s for GitLab to pick up the push; if it's slower the merge fails and the chair clicks again.
-    for (let i = 0; i < 20 && await headOf(iid) !== sha; i++) await wait(1000);
+    await settled(iid, sha);
   }
   await gql(ACCEPT, { p: c.project, iid, sha });
   await gql(NOTE, { id: mr.id, b: summary });
@@ -947,6 +1024,7 @@ el.addEventListener('click', async (e) => {
       try { await closeMeeting(b.dataset.close); } finally { go(); } // reload either way, so a retry starts from GitLab's state
       return;
     }
+    if (b.dataset.action === 'propose') await propose();
     if (b.dataset.action === 'save-members') {
       await saveMembers();
       location.hash = '#/members'; // back to the list, reloaded with the change
@@ -958,6 +1036,14 @@ el.addEventListener('click', async (e) => {
   b.disabled = false;
 });
 
+// New proposal: keep what's typed, and ask for a date only for a new meeting.
+for (const type of ['gcdsInput', 'gcdsChange']) el.addEventListener(type, () => {
+  if (!el.querySelector('.adr-new')) return;
+  const v = typed();
+  s.setItem(DRAFT, JSON.stringify(v));
+  el.querySelector('#adr-date').hidden = v.meeting !== 'new';
+});
+
 // Members page: filter the people list as you type.
 el.addEventListener('input', (e) => {
   if (e.target.getAttribute?.('input-id') !== 'adr-filter') return;
@@ -967,7 +1053,7 @@ el.addEventListener('input', (e) => {
 
 // The header's language link switches in place (capture phase, before it navigates). On a file page the address moves
 // to the file in the new language when there is one; both are already rendered, so nothing is fetched.
-document.addEventListener('click', (e) => {
+if (!embedded) document.addEventListener('click', (e) => {
   if (!e.composedPath().some((n) => n.tagName === 'GCDS-LANG-TOGGLE')) return;
   e.preventDefault();
   setLang(other());
