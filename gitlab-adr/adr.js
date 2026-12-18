@@ -32,7 +32,9 @@ const ballotBody = (v) => `${BALLOT}\n\nCommittee members: react 👍 For or �
   + 'Membres du comité : réagissez à ce commentaire avec 👍 Pour ou 👎 Contre pour voter sur cette version de la proposition. '
   + `Si la proposition change, un nouveau scrutin remplace celui-ci. Seuls les votes des membres votants comptent.\n\n<!-- version ${v} -->`;
 const REPLACED = '**Replaced / Remplacé** — The proposal changed; vote on the new ballot. / La proposition a changé; votez sur le nouveau scrutin.';
-const redirectUri = location.origin + location.pathname; // register this exact URL on the GitLab application
+// Where GitLab sends people back after sign-in, registered on the GitLab application: this page, or redirectUri, a page
+// on the same site that sends GitLab's answer back to the path saved in sessionStorage under edp:return.
+const redirectUri = c.redirectUri ? new URL(c.redirectUri, location.href).href : location.origin + location.pathname;
 const s = sessionStorage;
 const keep = localStorage; // the token: one sign-in for every page and tab of the site, until GitLab expires it (2 hours)
 
@@ -356,6 +358,7 @@ async function signIn() {
   s.setItem('adr:verifier', verifier);
   s.setItem('adr:state', state);
   s.setItem('adr:return', location.hash);
+  if (c.redirectUri) s.setItem('edp:return', location.pathname);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   location.href = `${gitlab}/oauth/authorize?${new URLSearchParams({ client_id: c.clientId, redirect_uri: redirectUri,
     response_type: 'code', state, scope: 'api', code_challenge: challenge, code_challenge_method: 'S256' })}`;

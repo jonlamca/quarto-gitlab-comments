@@ -57,6 +57,7 @@ The site is a few static files: `index.html`, `adr.js`, its styles in `adr.css`,
    | `fileComments` | `false` removes the box for commenting on a proposal as a whole, leaving margin comments and meeting discussion. File comments made in GitLab, and margin comments whose line has changed, still show. Default: `true`. |
    | `marginComments` | `false` removes the margins beside paragraphs and their **Comment** buttons. Margin comments that already exist (for example, made in GitLab) show under "Comments on this file" with their line number. Default: `true`. With both set to `false`, members comment only in the meeting discussion. |
    | `slides` | `false` removes the **Present as slides** button from proposal pages. Default: `true`. |
+   | `redirectUri` | Where GitLab sends people back after sign-in, when pages on a site share one sign-in page, for example `/signin/`. That page sends GitLab's answer (`code` or `error`, and `state`) on to the path the app saves in `sessionStorage` under `edp:return`. Register it on the GitLab application instead of each page. Default: the page itself. |
    | `title`, `subtitle` | The home page heading and the line under it. Each is one string, or an `en` and `fr` pair. |
    | `signature` | The department signature in the header, per language: image file, alt text and link. Leave it out to show the Government of Canada signature. |
 
@@ -169,7 +170,7 @@ The app can also sit inside another site's page, for example a section of a docu
 - The page provides the header, footer and browser title. The app adds none, and the home view has no title of its own.
 - The app's headings start at h2, below the page's h1.
 - The page's `lang` sets the language, and there's no language switch in the app. A link to the other language's file opens this language's file, so the page's language link can go to the same page in the other language.
-- Register each page's exact URL, in each language, as a redirect URI. Sign-in is shared by every page on the same site in that browser tab.
+- Register each page's exact URL, in each language, as a redirect URI, or set `redirectUri` to a sign-in page the pages share and register that. Sign-in is shared by every page and tab on the same site.
 
 ## Limits
 
